@@ -44,19 +44,18 @@ class RankingTests(unittest.TestCase):
         self.assertNotIn('club_id', str(data))
         self.assertEqual(self.client.get('/api/rankings').headers['Cache-Control'], 'no-store')
 
-    def test_equipped_styles_refresh_without_rebuilding_cached_rankings(self):
-        cosmetics = self.app.extensions['cosmetics']
+    def test_cached_rankings_preserve_profiles_without_removed_cosmetics(self):
         self.app.extensions['ranking'].refresh_school()
-        cosmetics.equip('a', 'prologue', None)
         with patch.object(self.market, '_advance', side_effect=AssertionError('ranking read wrote market')):
             result = self.client.get('/api/rankings').get_json()
-        self.assertEqual(result['me']['cosmetics'], {'signature':'prologue','name':'PROLOGUE','frame':None})
-        cosmetics.equip('a', None, 'prologue')
-        updated = self.client.get('/api/rankings').get_json()
-        self.assertEqual(updated['me']['cosmetics']['frame'], 'prologue')
-        self.assertIsNone(updated['me']['cosmetics']['signature'])
-        key = updated['me']['profile_key']
-        self.assertIn(b'cosmetics', self.client.get('/members/' + key).data)
+        self.assertEqual(result['me']['rank'], 2)
+        self.assertEqual(result['me']['profileImg'], '/static/images/1.png')
+        for member in [result['me'], *result['members']]:
+            self.assertNotIn('cosmetics', member)
+        self.assertEqual(self.client.get('/members/' + result['me']['profile_key']).status_code, 200)
+        self.assertEqual(self.client.get('/api/cosmetics').status_code, 404)
+        self.assertEqual(self.client.post('/api/cosmetics/equip', json={}).status_code, 404)
+        self.assertEqual(self.client.post('/api/cosmetics/visit', json={}).status_code, 404)
 
     def test_header_rank_is_viewer_specific(self):
         first = self.client.get('/api/my-rank').get_json()
